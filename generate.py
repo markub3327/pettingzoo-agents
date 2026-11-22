@@ -21,7 +21,10 @@ def dataset_generator(shards, env_name, player_name):
     print(f"Generating the dataset for {env_name} environment.")
 
     # Init environment
-    env = make("aec", env_name, render_mode="rgb_array")
+    if "rps" in env_name:
+        env = make("aec", env_name, render_mode="rgb_array", max_cycles=1)
+    else:
+        env = make("aec", env_name, render_mode="rgb_array")
     for shard in shards:
         # Initialize the frame queue
         frame_queue = deque(maxlen=2)
@@ -222,18 +225,15 @@ def main():
 
         # Remove duplicate samples based on their hash
         keep_indices = {}
-        for i, (obs, reward) in enumerate(zip(
+        for i, (obs, reward, status) in enumerate(zip(
                 dataset["messages"]["observation"],
                 dataset["messages"]["reward"],
+                dataset["messages"]["status"],
                 strict=True,
         )):
-            h = hashlib.sha3_512(obs.encode("utf-8")).hexdigest()
-            if reward == -1.0:
-                key = f"lose_{h}"
-            else:
-                key = h
-            if key not in keep_indices:
-                keep_indices[key] = i
+            h = hashlib.sha3_512(f"{obs}\n{reward}\n{status}".encode("utf-8")).hexdigest()
+            if h not in keep_indices:
+                keep_indices[h] = i
             else:
                 print(f"Duplicate observation found for {i} sample!")
         dataset = dataset.select(list(keep_indices.values()))
