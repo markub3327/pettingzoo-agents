@@ -17,14 +17,20 @@ env_names = (
 )
 
 
+def get_episode_status(players, agent, reward):
+    if reward == 1.0:
+        return agent, False, 2
+    elif reward == -1.0:
+        return agent, True, 3
+    else:
+        return random.choice(list(players)), False, 4
+
+
 def dataset_generator(shards, env_name, player_name):
     print(f"Generating the dataset for {env_name} environment.")
 
     # Init environment
-    if "rps" in env_name:
-        env = make("aec", env_name, render_mode="rgb_array", max_cycles=1)
-    else:
-        env = make("aec", env_name, render_mode="rgb_array")
+    env = make("aec", env_name, render_mode="rgb_array")
     for shard in shards:
         # Initialize the frame queue
         frame_queue = deque(maxlen=2)
@@ -107,26 +113,24 @@ def dataset_generator(shards, env_name, player_name):
             # Is the game finished?
             if terminated or truncated:
                 action = None
-                # Select the winner
-                if reward == 1.0:
-                    selected_player = agent
-                    status = 2
-                # Select the loser
-                elif reward == -1.0:
-                    losing_player = agent
-                    status = 3
-                # Randomly select a player if the game is a draw
+                player, is_losing, status = get_episode_status(players, agent, reward)
+                if is_losing:
+                    losing_player = player
                 else:
-                    selected_player = random.choice(list(players))
-                    losing_player = None
-                    status = 4
+                    selected_player = player
             else:
                 if action_mask is not None:
-                    action = env.action_space(agent).sample(action_mask)
+                    if "tictactoe" in env_name and action_mask[4] == 1:
+                        action = 4      # Select the center cell (row 1, column 1) as the action
+                    else:
+                        action = env.action_space(agent).sample(action_mask)
                 else:
                     action = env.action_space(agent).sample()
+
                 if len(players[agent]["status"]) == 0:
                     status = 1
+                elif "rps" in env_name:
+                    status = get_episode_status(players, agent, reward)[2]
                 else:
                     status = 0
 
