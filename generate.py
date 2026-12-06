@@ -19,11 +19,14 @@ env_names = (
 
 def get_episode_status(players, agent, reward):
     if reward == 1.0:
-        return agent, False, 2
-    elif reward == -1.0:
-        return agent, True, 3
-    else:
-        return random.choice(list(players)), False, 4
+        selected_player = agent
+        losing_player = next(player for player in players if player != selected_player)
+        return selected_player, losing_player, 2
+    if reward == -1.0:
+        losing_player = agent
+        selected_player = next(player for player in players if player != losing_player)
+        return selected_player, losing_player, 3
+    return random.choice(list(players)), None, 4
 
 
 def dataset_generator(shards, env_name, player_name):
@@ -81,6 +84,11 @@ def dataset_generator(shards, env_name, player_name):
                     for col in row:
                         obs += col + " | "
                     obs += "\n" + "+" + ("-" * 3 + "+") * 3 + "\n"
+
+                # Add a note about the center position if it's available
+                if action_mask[4] == 1:
+                    obs += "\n"
+                    obs += "This is my first move in the episode, and the center position is available. Taking the center provides the greatest number of potential winning lines and improves future board control.\n"
             elif "rps" in env_name:
                 obs = f"The current observation indicates that the opponent's last action was {state}."
             else:
@@ -113,24 +121,17 @@ def dataset_generator(shards, env_name, player_name):
             # Is the game finished?
             if terminated or truncated:
                 action = None
-                player, is_losing, status = get_episode_status(players, agent, reward)
-                if is_losing:
-                    losing_player = player
-                else:
-                    selected_player = player
+                selected_player, losing_player, status = get_episode_status(players, agent, reward)
             else:
                 if action_mask is not None:
-                    if "tictactoe" in env_name and action_mask[4] == 1:
-                        action = 4      # Select the center cell (row 1, column 1) as the action
-                    else:
-                        action = env.action_space(agent).sample(action_mask)
+                    action = env.action_space(agent).sample(action_mask)
                 else:
                     action = env.action_space(agent).sample()
 
                 if len(players[agent]["status"]) == 0:
                     status = 1
                 elif "rps" in env_name:
-                    status = get_episode_status(players, agent, reward)[2]
+                    selected_player, losing_player, status = get_episode_status(players, agent, reward)
                 else:
                     status = 0
 
@@ -139,6 +140,11 @@ def dataset_generator(shards, env_name, player_name):
 
             # Step the environment with the selected action
             env.step(action)
+
+        # Check that the selected player started at the center position for Tic-Tac-Toe
+        if "tictactoe" in env_name:
+            if players[selected_player]['action'][0] != 4:
+                continue  # Skip this game if the selected player didn't start at the center position
 
         # Check that all lists for the selected player have the same length
         lengths = {k: len(v) for k, v in players[selected_player].items() if isinstance(v, list)}
