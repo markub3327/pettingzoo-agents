@@ -21,6 +21,7 @@ def get_episode_status(players, agent, reward):
     if reward == 1.0:
         selected_player = agent
         losing_player = next(player for player in players if player != selected_player)
+        players[selected_player]["wins"] += 1
         return selected_player, losing_player, 2
     if reward == -1.0:
         losing_player = agent
@@ -48,6 +49,7 @@ def dataset_generator(shards, env_name, player_name):
                 "action": [],
                 "reward": [],
                 "status": [],
+                "wins": 0,
             } for i, a in enumerate(env.possible_agents)
         }
 
@@ -122,6 +124,9 @@ def dataset_generator(shards, env_name, player_name):
             if terminated or truncated:
                 action = None
                 selected_player, losing_player, status = get_episode_status(players, agent, reward)
+                if "rps" in env_name:
+                    selected_player = max(players, key=lambda p: players[p]['wins'])
+                    losing_player = next(player for player in players if player != selected_player)
             else:
                 if action_mask is not None:
                     action = env.action_space(agent).sample(action_mask)
@@ -131,7 +136,7 @@ def dataset_generator(shards, env_name, player_name):
                 if len(players[agent]["status"]) == 0:
                     status = 1
                 elif "rps" in env_name:
-                    selected_player, losing_player, status = get_episode_status(players, agent, reward)
+                    status = get_episode_status(players, agent, reward)[2]
                 else:
                     status = 0
 
