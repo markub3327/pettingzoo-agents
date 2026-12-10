@@ -240,13 +240,14 @@ def main():
 
         # Remove duplicate samples based on their hash
         keep_indices = {}
-        for i, (obs, reward, status) in enumerate(zip(
+        for i, (obs, action, reward, status) in enumerate(zip(
                 dataset["messages"]["observation"],
+                dataset["messages"]["action"],
                 dataset["messages"]["reward"],
                 dataset["messages"]["status"],
                 strict=True,
         )):
-            h = hashlib.sha3_512(f"{obs}\n{reward}\n{status}".encode("utf-8")).hexdigest()
+            h = hashlib.sha3_512(f"{obs}\n{action}\n{reward}\n{status}".encode("utf-8")).hexdigest()
             if h not in keep_indices:
                 keep_indices[h] = i
             else:
